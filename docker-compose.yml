@@ -1,0 +1,59 @@
+version: "3.9"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: algotrade_postgres
+    environment:
+      POSTGRES_DB: ${SQL_DB_NAME:-algotrade}
+      POSTGRES_USER: ${SQL_USER:-algotrade_user}
+      POSTGRES_PASSWORD: ${SQL_PASSWORD:-change_me_locally}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${SQL_USER:-algotrade_user} -d ${SQL_DB_NAME:-algotrade}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  algotrade_web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: algotrade_web
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      SQL_HOST: postgres
+      SQL_DB_NAME: ${SQL_DB_NAME:-algotrade}
+      SQL_USER: ${SQL_USER:-algotrade_user}
+      SQL_PASSWORD: ${SQL_PASSWORD:-change_me_locally}
+      JWT_SECRET: ${JWT_SECRET:-replace_with_32_byte_secret}
+    ports:
+      - "3000:3000"
+
+  algotrade_fastapi:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: algotrade_fastapi
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SQL_HOST: postgres
+      SQL_DB_NAME: ${SQL_DB_NAME:-algotrade}
+      SQL_USER: ${SQL_USER:-algotrade_user}
+      SQL_PASSWORD: ${SQL_PASSWORD:-change_me_locally}
+      JWT_SECRET: ${JWT_SECRET:-replace_with_32_byte_secret}
+    ports:
+      - "8000:8000"
+
+volumes:
+  pgdata:

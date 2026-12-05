@@ -1,0 +1,6 @@
+{
+  "name": "AlgoTrade",
+  "description": "Algorithmic trading, portfolio backtesting, and quantitative DSA analytics platform powered by a C++20 engine and PostgreSQL.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
