@@ -4,5 +4,28 @@ dist/
 coverage/
 .DS_Store
 *.log
+
+# Environment & secrets
 .env*
 !.env.example
+firebase-applet-config.json
+!firebase-applet-config.example.json
+serviceAccountKey*.json
+google-services.json
+GoogleService-Info.plist
+*.pem
+*.key
+
+# C++ engine build output
+engine/build/
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+
+# Test reports
+playwright-report/
+test-results/
+

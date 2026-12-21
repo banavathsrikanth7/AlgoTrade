@@ -61,6 +61,13 @@ Runtime PostgreSQL connections use the platform-provided variables via the `pg` 
 - `SQL_ADMIN_USER`, `SQL_ADMIN_PASSWORD` (Drizzle Kit migrations)
 - `JWT_SECRET` *(optional — falls back to cryptographically random in-memory 32-byte key if unset)*
 
+### Firebase Config (Git-Ignored)
+`firebase-applet-config.json` is excluded from Git in `.gitignore` so credentials are never committed to GitHub. When cloning from GitHub, copy the template and fill in your own Firebase web app values before building:
+
+```bash
+cp firebase-applet-config.example.json firebase-applet-config.json
+```
+
 ---
 
 ## Commands to Build, Run & Test

@@ -1,23 +1,129 @@
 import { execFile } from 'child_process';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import type { PricePoint } from './marketData.ts';
 
-const ENGINE_BINARY_PATH = path.resolve(process.cwd(), 'engine', 'build', 'algotrade_engine');
+const ENGINE_DIR = path.resolve(process.cwd(), 'engine');
+const BINARY_NAME = process.platform === 'win32' ? 'algotrade_engine.exe' : 'algotrade_engine';
+const ENGINE_BINARY_PATH = path.resolve(ENGINE_DIR, 'build', BINARY_NAME);
+const TMP_BINARY_PATH = path.resolve(os.tmpdir(), BINARY_NAME);
 
-function invokeCppEngine<T>(payload: Record<string, unknown>): Promise<T> {
-  return new Promise((resolve, reject) => {
-    if (!fs.existsSync(ENGINE_BINARY_PATH)) {
-      reject(
-        new Error(
-          'C++20 algorithm engine binary not found. Run `make -C engine all` to build it.'
-        )
-      );
-      return;
+let activeBuildPromise: Promise<string> | null = null;
+let resolvedBinaryPath: string | null = null;
+
+function isExecutableFile(filePath: string): boolean {
+  try {
+    const stat = fs.statSync(filePath);
+    if (!stat.isFile()) return false;
+    if (process.platform !== 'win32') {
+      fs.accessSync(filePath, fs.constants.X_OK);
     }
+    return true;
+  } catch {
+    return false;
+  }
+}
 
+function compileWithGpp(targetPath: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const buildDir = path.dirname(targetPath);
+    fs.mkdirSync(buildDir, { recursive: true });
+    const tempOut = `${targetPath}.${process.pid}.tmp`;
+    const args = [
+      '-std=c++20',
+      '-O2',
+      '-Iinclude',
+      'src/main.cpp',
+      '-o',
+      tempOut,
+    ];
+
+    execFile(
+      'g++',
+      args,
+      {
+        cwd: ENGINE_DIR,
+        maxBuffer: 10 * 1024 * 1024,
+        timeout: 60000,
+      },
+      (error, _stdout, stderr) => {
+        if (error) {
+          try {
+            if (fs.existsSync(tempOut)) fs.unlinkSync(tempOut);
+          } catch {
+            // ignore cleanup failure
+          }
+          reject(new Error(stderr?.trim() || error.message));
+          return;
+        }
+        try {
+          fs.renameSync(tempOut, targetPath);
+          if (process.platform !== 'win32') {
+            fs.chmodSync(targetPath, 0o755);
+          }
+          resolve();
+        } catch (fsErr) {
+          try {
+            if (fs.existsSync(tempOut)) fs.unlinkSync(tempOut);
+          } catch {
+            // ignore cleanup failure
+          }
+          reject(fsErr);
+        }
+      }
+    );
+  });
+}
+
+export async function ensureCppEngineBuilt(): Promise<string> {
+  if (resolvedBinaryPath && isExecutableFile(resolvedBinaryPath)) {
+    return resolvedBinaryPath;
+  }
+  if (isExecutableFile(ENGINE_BINARY_PATH)) {
+    resolvedBinaryPath = ENGINE_BINARY_PATH;
+    return ENGINE_BINARY_PATH;
+  }
+  if (isExecutableFile(TMP_BINARY_PATH)) {
+    resolvedBinaryPath = TMP_BINARY_PATH;
+    return TMP_BINARY_PATH;
+  }
+
+  if (!activeBuildPromise) {
+    activeBuildPromise = (async () => {
+      try {
+        await compileWithGpp(ENGINE_BINARY_PATH);
+        resolvedBinaryPath = ENGINE_BINARY_PATH;
+        return ENGINE_BINARY_PATH;
+      } catch (primaryErr) {
+        try {
+          await compileWithGpp(TMP_BINARY_PATH);
+          resolvedBinaryPath = TMP_BINARY_PATH;
+          return TMP_BINARY_PATH;
+        } catch (fallbackErr) {
+          const msg =
+            fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr);
+          const primaryMsg =
+            primaryErr instanceof Error ? primaryErr.message : String(primaryErr);
+          throw new Error(
+            `C++20 algorithm engine binary not found and auto-build failed. Run \`make -C engine all\` to build it. (${primaryMsg || msg})`
+          );
+        }
+      } finally {
+        activeBuildPromise = null;
+      }
+    })();
+  }
+
+  return activeBuildPromise;
+}
+
+async function invokeCppEngine<T>(payload: Record<string, unknown>): Promise<T> {
+  const binaryPath = await ensureCppEngineBuilt();
+
+  return new Promise((resolve, reject) => {
     const child = execFile(
-      ENGINE_BINARY_PATH,
+      binaryPath,
       [],
       {
         maxBuffer: 25 * 1024 * 1024,

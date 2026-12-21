@@ -4,8 +4,13 @@ import fs from 'fs';
 import path from 'path';
 import { createServer as createViteServer } from 'vite';
 import { apiRouter } from './src/server/routes.ts';
+import { ensureCppEngineBuilt } from './src/server/cppBridge.ts';
 
 export async function createApp() {
+  ensureCppEngineBuilt().catch((err) => {
+    console.warn('C++20 engine warmup deferred:', err instanceof Error ? err.message : err);
+  });
+
   const app = express();
 
  app.disable('x-powered-by');
